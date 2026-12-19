@@ -13,9 +13,10 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
+from app.models.country import Country
 
 
 class LessonStatus(StrEnum):
@@ -62,6 +63,8 @@ class Lesson(Base):
     )
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     archive_folder_id: Mapped[str | None] = mapped_column(String(64))
+
+    country: Mapped[Country] = relationship(lazy="joined")
 
 
 class LessonArtifact(Base):

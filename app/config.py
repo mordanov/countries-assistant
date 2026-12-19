@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     secret_key: SecretStr  # no default: a missing value stops startup
     cors_origins: list[str] = []  # JSON list; explicit origins only (D-46)
     database_url: SecretStr
+    planner_api_key: SecretStr  # X-API-Key of the weekly planner (POST /api/v1/lessons/next)
 
     @model_validator(mode="after")
     def _refuse_weak_secret_in_production(self) -> "Settings":

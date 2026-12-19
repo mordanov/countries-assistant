@@ -13,6 +13,7 @@ services:
     environment: &app-env
       ENVIRONMENT: ${ENVIRONMENT:-production}
       SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
+      PLANNER_API_KEY: ${PLANNER_API_KEY:?set PLANNER_API_KEY in .env}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       DATABASE_URL: postgresql+asyncpg://countries_assistant:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/countries_assistant
     expose:

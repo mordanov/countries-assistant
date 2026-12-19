@@ -1,6 +1,7 @@
 # Add to the infra docker-compose.yaml. Required variables in the infra .env (names only):
 #   COUNTRIES_ASSISTANT_IMAGE_TAG                     set by the deploy script to sha-<commit>
 #   COUNTRIES_ASSISTANT_SECRET_KEY                    required
+#   COUNTRIES_ASSISTANT_PLANNER_API_KEY               required
 #   COUNTRIES_ASSISTANT_POSTGRES_DB / _USER / _PASSWORD   required; the infra repo creates the role and database
 services:
   countries-assistant:
@@ -9,6 +10,7 @@ services:
     environment: &countries_assistant_env
       ENVIRONMENT: production
       SECRET_KEY: ${COUNTRIES_ASSISTANT_SECRET_KEY:?set COUNTRIES_ASSISTANT_SECRET_KEY}
+      PLANNER_API_KEY: ${COUNTRIES_ASSISTANT_PLANNER_API_KEY:?set COUNTRIES_ASSISTANT_PLANNER_API_KEY}
       DATABASE_URL: postgresql+asyncpg://${COUNTRIES_ASSISTANT_POSTGRES_USER:?}:${COUNTRIES_ASSISTANT_POSTGRES_PASSWORD:?}@recipes-db:5432/${COUNTRIES_ASSISTANT_POSTGRES_DB:?}
     expose:
       - "8000"

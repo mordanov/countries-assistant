@@ -12,6 +12,7 @@ def _env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setenv("ENVIRONMENT", "test")
     monkeypatch.setenv("SECRET_KEY", "test-only-key-0123456789abcdef0123456789")
     monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://u:p@localhost:5432/x_test")
+    monkeypatch.setenv("PLANNER_API_KEY", "test-planner-key")
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
