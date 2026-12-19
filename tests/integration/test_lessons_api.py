@@ -148,3 +148,17 @@ async def test_history_is_newest_first_and_filterable(
     completed = (await db_client.get("/api/v1/lessons", params={"status": "COMPLETED"})).json()
     assert [x["id"] for x in completed] == [first["id"]]
     assert (await db_client.get("/api/v1/lessons", params={"status": "BOGUS"})).status_code == 422
+
+
+async def test_failed_lesson_stays_current_until_replaced(
+    db_client: httpx.AsyncClient, session: AsyncSession
+) -> None:
+    failed = await _create(db_client, 0)
+    await _set_status(session, failed["id"], LessonStatus.FAILED)
+    assert (await db_client.get("/api/v1/lessons/current")).json()["id"] == failed["id"]
+
+    newer = await _create(db_client, 1)  # a failed lesson does not block a new one
+    assert (await db_client.get("/api/v1/lessons/current")).json()["id"] == newer["id"]
+
+    await _set_status(session, newer["id"], LessonStatus.COMPLETED)
+    assert (await db_client.get("/api/v1/lessons/current")).status_code == 404

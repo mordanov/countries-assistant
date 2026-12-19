@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     database_url: SecretStr
     planner_api_key: SecretStr  # X-API-Key of the weekly planner (POST /api/v1/lessons/next)
 
+    # Telegram bot. The API does not need them; the bot refuses to start without them.
+    telegram_bot_token: SecretStr | None = None
+    telegram_allowed_user_id: int | None = None
+
     # Archive Bundle API. Turn it off only for local development.
     archive_enabled: bool = True
     archive_bundle_api_url: str = "http://archive-backend:8000"

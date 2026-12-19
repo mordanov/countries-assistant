@@ -7,6 +7,7 @@ Record each decision that changes a rule, a tool or the architecture. Do not rev
 | 2026 | Project countries-assistant is created from the platform template with Python 3.12. | Start from the platform defaults: uv, ruff, mypy strict, pytest, Docker, GitHub Actions. |
 | 2026-12-19 | Stay on Python 3.12, keep `app/config.py` and `app/db.py`, keep the three guides in `docs/` and the health paths `/health/*`. | The spec asks for 3.13+, `app/core/` and extra docs. The platform rules win. |
 | 2026-12-19 | At most one active lesson (`CONTENT_PENDING`, `PROCESSING`, `READY`) at any time, enforced by the partial unique index `uq_lessons_one_active`. | The bot has one current lesson and files belong to it. |
+| 2026-12-19 | The current lesson is the newest lesson unless it is `COMPLETED`, so a `FAILED` lesson stays current until a newer lesson replaces it. | Retrying a failed lesson needs it to be addressable by the bot and the API. |
 | 2026-12-19 | A country with a `FAILED` lesson stays eligible for `POST /lessons/next`. Sending the files again retries the failed lesson. | A failure must not remove a country from the rotation. |
 | 2026-12-19 | Only `POST /api/v1/lessons/next` needs the planner API key for now. Other `/api/v1` endpoints are open inside the network. | Owner decision. Revisit before the API is exposed through nginx. |
 | 2026-12-19 | The country catalogue is seeded by migration `0003` from a generated, committed list (pycountry codes, CLDR names). | The seed must not change when a library is updated. |

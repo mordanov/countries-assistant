@@ -65,7 +65,7 @@ async def create_lesson(session: AsyncSession, country_id: uuid.UUID) -> Lesson:
 
 async def create_next_lesson(session: AsyncSession) -> Lesson | None:
     """Pick a random country without a completed lesson. None when all are done."""
-    if await get_current_lesson(session) is not None:
+    if await get_active_lesson(session) is not None:
         raise AppError(ACTIVE_LESSON_EXISTS, 409)
     done = exists().where(Lesson.country_id == Country.id, Lesson.status == S.COMPLETED)
     country_id = await session.scalar(
@@ -78,8 +78,19 @@ async def create_next_lesson(session: AsyncSession) -> Lesson | None:
     return await _insert(session, country_id)
 
 
-async def get_current_lesson(session: AsyncSession) -> Lesson | None:
+async def get_active_lesson(session: AsyncSession) -> Lesson | None:
+    """The lesson that blocks creating a new one."""
     return await session.scalar(select(Lesson).where(Lesson.status.in_(ACTIVE_STATUSES)))
+
+
+async def get_current_lesson(session: AsyncSession) -> Lesson | None:
+    """The lesson being worked on: the newest lesson, unless it is completed.
+
+    A FAILED lesson stays current until a newer lesson replaces it, so that sending
+    the files again (or pressing retry) works.
+    """
+    newest = await session.scalar(select(Lesson).order_by(Lesson.created_at.desc()).limit(1))
+    return newest if newest is not None and newest.status != S.COMPLETED else None
 
 
 async def get_lesson(session: AsyncSession, lesson_id: uuid.UUID) -> Lesson:
