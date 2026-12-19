@@ -14,6 +14,14 @@ services:
       ENVIRONMENT: ${ENVIRONMENT:-production}
       SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
       PLANNER_API_KEY: ${PLANNER_API_KEY:?set PLANNER_API_KEY in .env}
+      ARCHIVE_ENABLED: ${ARCHIVE_ENABLED:-true}
+      ARCHIVE_BUNDLE_API_URL: ${ARCHIVE_BUNDLE_API_URL:-http://archive-backend:8000}
+      ARCHIVE_BUNDLE_API_KEY: ${ARCHIVE_BUNDLE_API_KEY:-}
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:?set S3_ENDPOINT_URL in .env}
+      S3_REGION: ${S3_REGION:?set S3_REGION in .env}
+      S3_BUCKET: ${S3_BUCKET:?set S3_BUCKET in .env}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID in .env}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY in .env}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       DATABASE_URL: postgresql+asyncpg://countries_assistant:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/countries_assistant
     expose:

@@ -7,7 +7,7 @@ from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import RequestResponseEndpoint
 
-from app.api import countries, health, lessons
+from app.api import artifacts, countries, health, lessons
 from app.config import get_settings
 from app.db import dispose
 from app.errors import register_error_handlers
@@ -57,4 +57,5 @@ def create_app() -> FastAPI:
     app.include_router(health.router)
     app.include_router(countries.router)
     app.include_router(lessons.router)
+    app.include_router(artifacts.router)
     return app

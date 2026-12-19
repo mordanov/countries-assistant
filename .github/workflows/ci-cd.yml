@@ -50,8 +50,20 @@ jobs:
     env:
       TEST_DATABASE_URL: postgresql+asyncpg://test:test@localhost:5432/countries_assistant_test
       DATABASE_URL: postgresql+asyncpg://test:test@localhost:5432/countries_assistant_test
+      # Dummy values: settings validation needs them, no real service is contacted.
+      ENVIRONMENT: test
+      SECRET_KEY: ci-only-key-0123456789abcdef0123456789
+      PLANNER_API_KEY: ci-planner-key
+      ARCHIVE_ENABLED: "false"
+      S3_ENDPOINT_URL: https://s3.ci.invalid
+      S3_REGION: us-east-1
+      S3_BUCKET: ci-bucket
+      S3_ACCESS_KEY_ID: ci-access
+      S3_SECRET_ACCESS_KEY: ci-secret
     steps:
       - uses: actions/checkout@v4
+      - name: Install WeasyPrint libraries and a Cyrillic font
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}

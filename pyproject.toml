@@ -10,6 +10,10 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.0.36",
     "asyncpg>=0.30",
     "alembic>=1.14",
+    "httpx>=0.28",
+    "markdown-it-py>=3",
+    "weasyprint>=66",
+    "boto3>=1.35",
 ]
 
 [dependency-groups]
@@ -22,6 +26,8 @@ dev = [
     "mypy>=1.13",
     "pre-commit>=4.0",
     "pip-audit>=2.7",
+    "moto[s3]>=5",
+    "pypdf>=5",
 ]
 
 # ruff infers target-version from requires-python, so it is omitted on purpose.
@@ -33,7 +39,7 @@ select = ["E", "F", "W", "I", "N", "UP", "B", "A", "C4", "SIM", "ASYNC", "S", "R
 ignore = ["B008"]  # FastAPI Depends() in argument defaults
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S101"]
+"tests/**" = ["S101", "RUF001"]  # Russian test data
 "migrations/**" = ["N999"]
 "migrations/versions/0003_seed_countries.py" = ["RUF001"]  # Cyrillic data
 
@@ -44,6 +50,10 @@ known-first-party = ["app"]
 strict = true
 explicit_package_bases = true
 plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["boto3", "botocore.*", "weasyprint", "weasyprint.*", "moto", "moto.*"]
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
