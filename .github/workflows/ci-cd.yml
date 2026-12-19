@@ -54,7 +54,7 @@ jobs:
       ENVIRONMENT: test
       SECRET_KEY: ci-only-key-0123456789abcdef0123456789
       PLANNER_API_KEY: ci-planner-key
-      ARCHIVE_ENABLED: "false"
+      ARCHIVE_BUNDLE_API_KEY: ci-archive-key
       S3_ENDPOINT_URL: https://s3.ci.invalid
       S3_REGION: us-east-1
       S3_BUCKET: ci-bucket
@@ -147,6 +147,7 @@ jobs:
             bash -s -- "$VPS_WEB_FOLDERS_DIR" COUNTRIES_ASSISTANT_IMAGE_TAG "$GITHUB_SHA" "$IMAGE" \
             countries-assistant-migrate \
             countries-assistant \
+            countries-assistant-bot \
             < .github/scripts/deploy-web.sh
       - name: Remove SSH material
         if: always()

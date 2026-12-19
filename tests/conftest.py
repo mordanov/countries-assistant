@@ -13,6 +13,7 @@ def _env(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setenv("SECRET_KEY", "test-only-key-0123456789abcdef0123456789")
     monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://u:p@localhost:5432/x_test")
     monkeypatch.setenv("PLANNER_API_KEY", "test-planner-key")
+    monkeypatch.setenv("ARCHIVE_ENABLED", "true")
     monkeypatch.setenv("ARCHIVE_BUNDLE_API_KEY", "test-archive-key")
     monkeypatch.setenv("S3_ENDPOINT_URL", "https://s3.test.invalid")
     monkeypatch.setenv("S3_REGION", "us-east-1")

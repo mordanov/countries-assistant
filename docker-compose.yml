@@ -6,7 +6,7 @@ x-logging: &logging
     max-file: "3"
 
 services:
-  app:
+  api:
     build: .
     image: countries-assistant:local
     restart: unless-stopped
@@ -46,8 +46,40 @@ services:
       retries: 3
       start_period: 20s
 
+  bot:
+    image: countries-assistant:local
+    pull_policy: never  # built by the api service
+    command: ["python", "-m", "app.bot"]
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?set TELEGRAM_BOT_TOKEN in .env}
+      TELEGRAM_ALLOWED_USER_ID: ${TELEGRAM_ALLOWED_USER_ID:?set TELEGRAM_ALLOWED_USER_ID in .env}
+    networks: [default, archive]  # only the bot talks to archive-backend
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    logging: *logging
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      # The bot touches /tmp/bot-heartbeat every 30 seconds.
+      test: ["CMD", "python", "-c", "import os, sys, time; sys.exit(time.time() - os.path.getmtime('/tmp/bot-heartbeat') > 120)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
   migrate:
     image: countries-assistant:local
+    pull_policy: never  # built by the api service
     command: ["alembic", "upgrade", "head"]
     restart: "no"
     environment: *app-env
@@ -74,3 +106,11 @@ services:
 
 volumes:
   db_data:
+
+networks:
+  # The existing Docker network of archive-backend. Find its name with:
+  #   docker inspect archive-backend --format '{{json .NetworkSettings.Networks}}'
+  # Without an archive (ARCHIVE_ENABLED=false) create an empty one: docker network create <name>
+  archive:
+    name: ${ARCHIVE_NETWORK:-archive}
+    external: true
