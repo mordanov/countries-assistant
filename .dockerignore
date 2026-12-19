@@ -1,0 +1,8 @@
+# Allow-list: everything is excluded unless listed below (D-24).
+*
+!pyproject.toml
+!uv.lock
+!app
+!alembic.ini
+!migrations
+**/__pycache__

@@ -1,0 +1,44 @@
+# Add to the infra docker-compose.yaml. Required variables in the infra .env (names only):
+#   COUNTRIES_ASSISTANT_IMAGE_TAG                     set by the deploy script to sha-<commit>
+#   COUNTRIES_ASSISTANT_SECRET_KEY                    required
+#   COUNTRIES_ASSISTANT_POSTGRES_DB / _USER / _PASSWORD   required; the infra repo creates the role and database
+services:
+  countries-assistant:
+    image: ghcr.io/<owner>/countries-assistant:${COUNTRIES_ASSISTANT_IMAGE_TAG:?set COUNTRIES_ASSISTANT_IMAGE_TAG}
+    restart: unless-stopped
+    environment: &countries_assistant_env
+      ENVIRONMENT: production
+      SECRET_KEY: ${COUNTRIES_ASSISTANT_SECRET_KEY:?set COUNTRIES_ASSISTANT_SECRET_KEY}
+      DATABASE_URL: postgresql+asyncpg://${COUNTRIES_ASSISTANT_POSTGRES_USER:?}:${COUNTRIES_ASSISTANT_POSTGRES_PASSWORD:?}@recipes-db:5432/${COUNTRIES_ASSISTANT_POSTGRES_DB:?}
+    expose:
+      - "8000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    depends_on:
+      recipes-db:
+        condition: service_healthy
+      countries-assistant-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  countries-assistant-migrate:
+    image: ghcr.io/<owner>/countries-assistant:${COUNTRIES_ASSISTANT_IMAGE_TAG:?set COUNTRIES_ASSISTANT_IMAGE_TAG}
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    environment: *countries_assistant_env
+    depends_on:
+      recipes-db:
+        condition: service_healthy
