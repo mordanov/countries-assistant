@@ -120,8 +120,6 @@ jobs:
       cancel-in-progress: false
     permissions:
       contents: read
-    env:
-      SSH_DIR: ${{ runner.temp }}/deploy-ssh
     steps:
       - uses: actions/checkout@v4
       - name: Prepare SSH key and pinned host key
@@ -130,6 +128,8 @@ jobs:
           VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
         run: |
           umask 077
+          SSH_DIR="$RUNNER_TEMP/deploy-ssh"
+          echo "SSH_DIR=$SSH_DIR" >> "$GITHUB_ENV"
           mkdir -p "$SSH_DIR"
           printf '%s\n' "$VPS_SSH_KEY" > "$SSH_DIR/id"
           printf '%s\n' "$VPS_KNOWN_HOSTS" > "$SSH_DIR/known_hosts"
