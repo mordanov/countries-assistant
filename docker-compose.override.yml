@@ -1,6 +1,6 @@
 # Development only. Loaded automatically by `docker compose up`. Never copy to production.
 services:
-  app:
+  api:
     environment:
       ENVIRONMENT: development
       LOG_LEVEL: DEBUG

@@ -6,13 +6,22 @@ x-logging: &logging
     max-file: "3"
 
 services:
-  app:
+  api:
     build: .
     image: countries-assistant:local
     restart: unless-stopped
     environment: &app-env
       ENVIRONMENT: ${ENVIRONMENT:-production}
       SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
+      PLANNER_API_KEY: ${PLANNER_API_KEY:?set PLANNER_API_KEY in .env}
+      ARCHIVE_ENABLED: ${ARCHIVE_ENABLED:-true}
+      ARCHIVE_BUNDLE_API_URL: ${ARCHIVE_BUNDLE_API_URL:-http://archive-backend:8000}
+      ARCHIVE_BUNDLE_API_KEY: ${ARCHIVE_BUNDLE_API_KEY:-}
+      S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:?set S3_ENDPOINT_URL in .env}
+      S3_REGION: ${S3_REGION:?set S3_REGION in .env}
+      S3_BUCKET: ${S3_BUCKET:?set S3_BUCKET in .env}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?set S3_ACCESS_KEY_ID in .env}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?set S3_SECRET_ACCESS_KEY in .env}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       DATABASE_URL: postgresql+asyncpg://countries_assistant:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/countries_assistant
     expose:
@@ -37,8 +46,40 @@ services:
       retries: 3
       start_period: 20s
 
+  bot:
+    image: countries-assistant:local
+    pull_policy: never  # built by the api service
+    command: ["python", "-m", "app.bot"]
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?set TELEGRAM_BOT_TOKEN in .env}
+      TELEGRAM_ALLOWED_USER_ID: ${TELEGRAM_ALLOWED_USER_ID:?set TELEGRAM_ALLOWED_USER_ID in .env}
+    networks: [default, archive]  # only the bot talks to archive-backend
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    logging: *logging
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      # The bot touches /tmp/bot-heartbeat every 30 seconds.
+      test: ["CMD", "python", "-c", "import os, sys, time; sys.exit(time.time() - os.path.getmtime('/tmp/bot-heartbeat') > 120)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
   migrate:
     image: countries-assistant:local
+    pull_policy: never  # built by the api service
     command: ["alembic", "upgrade", "head"]
     restart: "no"
     environment: *app-env
@@ -65,3 +106,11 @@ services:
 
 volumes:
   db_data:
+
+networks:
+  # The existing Docker network of archive-backend. Find its name with:
+  #   docker inspect archive-backend --format '{{json .NetworkSettings.Networks}}'
+  # Without an archive (ARCHIVE_ENABLED=false) create an empty one: docker network create <name>
+  archive:
+    name: ${ARCHIVE_NETWORK:-archive}
+    external: true

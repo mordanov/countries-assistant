@@ -9,9 +9,14 @@ Prerequisites:
 
 ## Architecture overview
 
-World Countries Assistant Bot
+countries-assistant runs as three long-running services and one one-shot service from one image:
 
-The application runs as one container from one image. The image is built by the CI/CD pipeline and stored in GitHub Container Registry. The image tag is `sha-<full commit id>`.
+- `api`: the FastAPI application (REST API).
+- `bot`: the Telegram bot, in polling mode. It processes the uploaded files.
+- `migrate`: a one-shot service that applies the database migrations.
+- `db`: PostgreSQL (standalone mode only).
+
+The bot calls the existing `archive-backend` service to store the Markdown files and uploads the PDF files to a private bucket of Hetzner Object Storage. The image is built by the CI/CD pipeline and stored in GitHub Container Registry. The image tag is `sha-<full commit id>`.
 
 Two deployment modes exist:
 
@@ -32,7 +37,10 @@ Files for the shared server are in `deploy/web-folders/`.
 |---|---|---|
 | Python in the image | 3.12 | Yes, inside the image only |
 | PostgreSQL | 18 | Only when the project has a database |
-| Reverse proxy | shared `nginx` service | Only for a public web application |
+| `archive-backend` | existing service with the Archive Bundle API | Yes, unless `ARCHIVE_ENABLED=false` |
+| Hetzner Object Storage | S3-compatible private bucket | Yes |
+| Telegram Bot API | outbound HTTPS | Yes, for the bot |
+| Reverse proxy | shared `nginx` service | Only to publish the REST API |
 
 ## Installation
 
@@ -43,8 +51,9 @@ Prerequisites:
 
 1. Copy `.env.example` to `.env`.
 2. Fill in every required value. See the Environment configuration section.
-3. Run `docker compose up -d --build`.
-4. Check the health with the commands in the Health checks section.
+3. Set `ARCHIVE_NETWORK` to the name of the Docker network of `archive-backend`. See the Connecting to the archive section.
+4. Run `docker compose up -d --build`.
+5. Check the health with the commands in the Health checks section.
 
 For the shared server, follow `deploy/web-folders/README.md` instead.
 
@@ -56,10 +65,20 @@ For the shared server, follow `deploy/web-folders/README.md` instead.
 |---|---|
 | `ENVIRONMENT` | `development`, `test` or `production`. |
 | `LOG_LEVEL` | Log detail. Default `INFO`. |
-| `SECRET_KEY` or `TELEGRAM_BOT_TOKEN` | Required secret. Depends on the application type. |
-| `ALLOWED_USER_IDS` | Bot only. Telegram user IDs. An empty value denies everyone. |
-| `DATABASE_URL` | Database only. Connection string. |
-| `POSTGRES_PASSWORD` | Database only. Password of the application role. |
+| `SECRET_KEY` | Required secret. In production at least 32 characters. |
+| `DATABASE_URL` | Connection string. Compose builds it from `POSTGRES_PASSWORD`. |
+| `POSTGRES_PASSWORD` | Password of the application role (standalone mode). |
+| `PLANNER_API_KEY` | Secret of the weekly planner. It protects `POST /api/v1/lessons/next`. |
+| `TELEGRAM_BOT_TOKEN` | Secret of the bot. Required by the bot. |
+| `TELEGRAM_ALLOWED_USER_ID` | The only Telegram user ID the bot answers. Required by the bot. |
+| `ARCHIVE_ENABLED` | `true` by default. Set `false` only for local development. |
+| `ARCHIVE_BUNDLE_API_URL` | Default `http://archive-backend:8000`. |
+| `ARCHIVE_BUNDLE_API_KEY` | Secret for the archive. Required when `ARCHIVE_ENABLED=true`. |
+| `ARCHIVE_NETWORK` | Name of the Docker network of `archive-backend` (Compose only). |
+| `S3_ENDPOINT_URL`, `S3_REGION`, `S3_BUCKET` | Hetzner Object Storage endpoint, region and private bucket. |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Secrets for the bucket. |
+
+The application stops at startup with a clear message when a required value is missing.
 
 On the shared server, the infrastructure `.env` adds the prefix `COUNTRIES_ASSISTANT_` to each name.
 
@@ -103,11 +122,22 @@ WARNING: Never run `docker compose down -v` or `docker volume prune`. They delet
 
 The container runs as user ID 10001 with a read-only root file system.
 
+## Connecting to the archive
+
+The bot must reach `archive-backend` on port 8000 over the existing Docker network. The name of that network is not fixed. Find it:
+
+1. Run `docker inspect archive-backend --format '{{json .NetworkSettings.Networks}}'`.
+2. Copy the network name from the output.
+3. Set `ARCHIVE_NETWORK=<name>` in `.env`.
+4. Start the stack and test: `docker compose exec bot python -c "import urllib.request; print(urllib.request.urlopen('http://archive-backend:8000/').status)"`. Any HTTP answer, even an error status, proves the route works.
+
+Without an archive, set `ARCHIVE_ENABLED=false` and create an empty network: `docker network create archive`.
+
+The archive replaces the whole folder of a lesson on each upload. The application always sends both files together and retries server errors. A key error (`ARCHIVE_AUTH_FAILED`) or a block (`ARCHIVE_BLOCKED`) is not retried: fix the key or wait.
+
 ## Nginx integration
 
-Not applicable when the application has no public domain. Bots and internal services skip this section.
-
-For a public application, the shared `nginx` service routes the domain to the container.
+Optional. The bot needs no domain. Use this section only to publish the REST API through the shared `nginx` service. The planner calls `POST /api/v1/lessons/next` with its key. The other API endpoints have no authentication, so do not publish them without further protection.
 
 Prerequisites:
 
@@ -144,6 +174,8 @@ The workflow `.github/workflows/ci-cd.yml` has four jobs: `quality`, `test`, `bu
 - A push to `main` pushes the image and deploys it after the tests pass.
 - The `deploy` job uses the `production` environment. It never cancels a running deployment.
 
+The deploy step starts `countries-assistant-migrate`, `countries-assistant` and `countries-assistant-bot`. The workflow runs on pull requests into `main` and on pushes to `main`. A push to another branch starts nothing.
+
 Required GitHub secrets: `VPS_HOST`, `VPS_USER`, `VPS_PORT`, `VPS_SSH_KEY`, `VPS_KNOWN_HOSTS`, `VPS_WEB_FOLDERS_DIR`.
 
 The script `.github/scripts/deploy-web.sh` starts only the services of this application. It checks health and rolls back on failure.
@@ -158,7 +190,7 @@ WARNING: Back up the database before an update that includes a migration.
 
 1. Set the new tag in `.env`, for example `COUNTRIES_ASSISTANT_IMAGE_TAG=sha-<commit>`.
 2. Pull the image: `docker compose pull`.
-3. Start only this application: `docker compose up -d --no-deps countries-assistant`.
+3. Start only this application: `docker compose up -d --no-deps api bot`.
 4. Check the health.
 
 The pipeline performs these steps on each push to `main`.
@@ -167,8 +199,8 @@ The pipeline performs these steps on each push to `main`.
 
 | Application type | Check |
 |---|---|
-| Web application | `GET /health/live` has no dependencies. `GET /health/ready` checks the database. |
-| Bot | The heartbeat file is updated every 30 seconds. |
+| `api` | `GET /health/live` has no dependencies. `GET /health/ready` (also `GET /health`) checks the database. |
+| `bot` | The bot updates `/tmp/bot-heartbeat` every 30 seconds. The health check fails when the file is older than 120 seconds. |
 
 1. Show the container state: `docker compose ps`.
 2. Read the health status: `docker inspect --format '{{.State.Health.Status}}' <container>`.
@@ -179,10 +211,10 @@ A container with the status `unhealthy` needs attention. See the Troubleshooting
 
 The application writes JSON lines to standard output. Docker rotates the files at 10 MB with 3 files.
 
-1. Show recent logs: `docker compose logs --tail 100 countries-assistant`.
-2. Follow the logs: `docker compose logs -f countries-assistant`.
+1. Show recent logs: `docker compose logs --tail 100 api bot`.
+2. Follow the logs: `docker compose logs -f bot`.
 
-Each web request has a `request_id` field. The application hides secrets in logs.
+Each web request has a `request_id` field. The application hides secrets in logs and never logs file contents.
 
 ## Monitoring
 
@@ -194,7 +226,7 @@ Assumption: the project has no central monitoring system. Add one when the numbe
 
 ## Backup and restore
 
-Not applicable when the project has no database.
+The data is in two places: the database (lessons, document keys, files that wait for processing) and the Object Storage bucket (the PDF files). Back up the database as below. Keep the bucket versioned or copy it with an S3 tool. The Markdown sources are in the archive, which has its own backup.
 
 Prerequisites:
 
@@ -226,8 +258,12 @@ Prerequisites:
 
 1. Read the logs of the failed container.
 2. Fix the cause, for example a missing secret.
-3. Restart only this application: `docker compose restart countries-assistant`.
+3. Restart only this application: `docker compose restart api bot`.
 4. If the data has damage, restore the last backup.
+
+A lesson in the status `FAILED` keeps its Markdown files. The user taps **Process files** in the bot to try again. At startup the bot sets a lesson that a crash left in `PROCESSING` to `FAILED`.
+
+The planner calls `POST /api/v1/lessons/next` once a week. It gets `409 ACTIVE_LESSON_EXISTS` while the user has not completed the previous lesson. This is normal.
 
 ## Rollback
 
@@ -238,8 +274,8 @@ Prerequisites:
 WARNING: A rollback does not reverse database migrations. Check that the old version works with the current schema.
 
 1. Set the previous tag in `.env`.
-2. Pull the image: `docker compose pull countries-assistant`.
-3. Start it: `docker compose up -d --no-deps countries-assistant`.
+2. Pull the image: `docker compose pull api bot`.
+3. Start it: `docker compose up -d --no-deps api bot`.
 4. Check the health.
 
 The deployment script does this automatically when the new version fails its health check.
@@ -251,7 +287,11 @@ The deployment script does this automatically when the new version fails its hea
 | Compose stops with `set ... in .env` | A required secret is missing. | Add it to `.env`. |
 | The container restarts in a loop | Invalid settings or a weak production secret. | Read the logs. Fix the value. |
 | The status is `unhealthy` | The application cannot reach a dependency. | Check the database and the network. |
-| The bot does not answer | The user ID is not allowed, or two pollers use one token. | Check `ALLOWED_USER_IDS`. Stop the other poller. |
+| The bot does not answer | The user ID is not allowed, or two pollers use one token. | Check `TELEGRAM_ALLOWED_USER_ID`. Stop the other poller. |
+| `ARCHIVE_UNAVAILABLE` in the log | The bot cannot reach `archive-backend`. | Check `ARCHIVE_NETWORK` and the archive service. |
+| `ARCHIVE_AUTH_FAILED` | The archive key is invalid or disabled. | Set a valid `ARCHIVE_BUNDLE_API_KEY`. |
+| `STORAGE_FAILED` | The bucket, the endpoint or the keys are wrong. | Check the `S3_*` values and the bucket name. |
+| `PDF_RENDER_FAILED` | The Markdown has no text or no slide. | Send corrected files. |
 | A migration failed | The schema does not match. | Read the migration logs. Restore a backup if needed. |
 
 ## Topics owned by other documents

@@ -1,6 +1,10 @@
 # Add to the infra docker-compose.yaml. Required variables in the infra .env (names only):
 #   COUNTRIES_ASSISTANT_IMAGE_TAG                     set by the deploy script to sha-<commit>
 #   COUNTRIES_ASSISTANT_SECRET_KEY                    required
+#   COUNTRIES_ASSISTANT_PLANNER_API_KEY               required
+#   COUNTRIES_ASSISTANT_TELEGRAM_BOT_TOKEN / _TELEGRAM_ALLOWED_USER_ID   required
+#   COUNTRIES_ASSISTANT_ARCHIVE_BUNDLE_API_KEY        required
+#   COUNTRIES_ASSISTANT_S3_ENDPOINT_URL / _REGION / _BUCKET / _ACCESS_KEY_ID / _SECRET_ACCESS_KEY   required
 #   COUNTRIES_ASSISTANT_POSTGRES_DB / _USER / _PASSWORD   required; the infra repo creates the role and database
 services:
   countries-assistant:
@@ -9,6 +13,13 @@ services:
     environment: &countries_assistant_env
       ENVIRONMENT: production
       SECRET_KEY: ${COUNTRIES_ASSISTANT_SECRET_KEY:?set COUNTRIES_ASSISTANT_SECRET_KEY}
+      PLANNER_API_KEY: ${COUNTRIES_ASSISTANT_PLANNER_API_KEY:?set COUNTRIES_ASSISTANT_PLANNER_API_KEY}
+      ARCHIVE_BUNDLE_API_KEY: ${COUNTRIES_ASSISTANT_ARCHIVE_BUNDLE_API_KEY:?set COUNTRIES_ASSISTANT_ARCHIVE_BUNDLE_API_KEY}
+      S3_ENDPOINT_URL: ${COUNTRIES_ASSISTANT_S3_ENDPOINT_URL:?}
+      S3_REGION: ${COUNTRIES_ASSISTANT_S3_REGION:?}
+      S3_BUCKET: ${COUNTRIES_ASSISTANT_S3_BUCKET:?}
+      S3_ACCESS_KEY_ID: ${COUNTRIES_ASSISTANT_S3_ACCESS_KEY_ID:?}
+      S3_SECRET_ACCESS_KEY: ${COUNTRIES_ASSISTANT_S3_SECRET_ACCESS_KEY:?}
       DATABASE_URL: postgresql+asyncpg://${COUNTRIES_ASSISTANT_POSTGRES_USER:?}:${COUNTRIES_ASSISTANT_POSTGRES_PASSWORD:?}@recipes-db:5432/${COUNTRIES_ASSISTANT_POSTGRES_DB:?}
     expose:
       - "8000"
@@ -42,3 +53,36 @@ services:
     depends_on:
       recipes-db:
         condition: service_healthy
+
+  countries-assistant-bot:
+    image: ghcr.io/<owner>/countries-assistant:${COUNTRIES_ASSISTANT_IMAGE_TAG:?set COUNTRIES_ASSISTANT_IMAGE_TAG}
+    command: ["python", "-m", "app.bot"]
+    restart: unless-stopped
+    environment:
+      <<: *countries_assistant_env
+      TELEGRAM_BOT_TOKEN: ${COUNTRIES_ASSISTANT_TELEGRAM_BOT_TOKEN:?set COUNTRIES_ASSISTANT_TELEGRAM_BOT_TOKEN}
+      TELEGRAM_ALLOWED_USER_ID: ${COUNTRIES_ASSISTANT_TELEGRAM_ALLOWED_USER_ID:?set COUNTRIES_ASSISTANT_TELEGRAM_ALLOWED_USER_ID}
+    # The bot must reach archive-backend. When archive-backend is not on the default network of
+    # this stack, add its network here and declare it as external at the end of the infra file.
+    #   networks: [default, archive]
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    depends_on:
+      recipes-db:
+        condition: service_healthy
+      countries-assistant-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os, sys, time; sys.exit(time.time() - os.path.getmtime('/tmp/bot-heartbeat') > 120)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
