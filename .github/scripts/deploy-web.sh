@@ -47,7 +47,7 @@ wait_healthy() { # wait_healthy <service>: 0 when healthy, running, or finished 
   for i in $(seq 1 30); do
     cid="$(docker compose ps -a -q "$svc" | head -n 1)"
     if [ -n "$cid" ]; then
-      state="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$cid")"
+      state="$(docker inspect -f '{{if eq .State.Status "exited"}}exited{{else if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$cid")"
       code="$(docker inspect -f '{{.State.ExitCode}}' "$cid")"
       case "$state" in
         healthy|running) [ "$i" -ge 3 ] || { sleep 2; continue; }; return 0 ;;
@@ -60,6 +60,10 @@ wait_healthy() { # wait_healthy <service>: 0 when healthy, running, or finished 
   return 1
 }
 
+show_logs() { # pydantic errors echo the settings input, so mask it
+  docker compose logs --no-color --tail=40 "$1" 2>&1 | sed -E 's/input_value=.*/input_value=[REDACTED]/' >&2 || true
+}
+
 roll_out() { # roll_out <tag>
   # set -e is off inside "if roll_out", so every step needs an explicit check.
   set_tag "$1" || return 1
@@ -67,7 +71,7 @@ roll_out() { # roll_out <tag>
   local s
   for s in "${services[@]}"; do
     docker compose up -d --no-deps "$s" || return 1
-    wait_healthy "$s" || return 1
+    wait_healthy "$s" || { show_logs "$s"; return 1; }
   done
 }
 
