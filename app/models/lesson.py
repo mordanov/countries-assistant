@@ -3,13 +3,11 @@ from datetime import datetime
 from enum import StrEnum
 
 from sqlalchemy import (
-    BigInteger,
     CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
     String,
-    UniqueConstraint,
     func,
     text,
 )
@@ -22,14 +20,9 @@ from app.models.country import Country
 class LessonStatus(StrEnum):
     CONTENT_PENDING = "CONTENT_PENDING"  # waiting for the Markdown files
     PROCESSING = "PROCESSING"  # files received, documents are being generated
-    READY = "READY"  # both PDF documents are available
+    READY = "READY"  # both PDF documents are stored in the archive
     COMPLETED = "COMPLETED"  # the parent finished the lesson
     FAILED = "FAILED"  # processing failed; sending the files again retries
-
-
-class ArtifactType(StrEnum):
-    PRESENTATION = "PRESENTATION"
-    SPEECH = "SPEECH"
 
 
 # A lesson in one of these statuses is "active". Only one may exist at a time.
@@ -65,20 +58,3 @@ class Lesson(Base):
     archive_folder_id: Mapped[str | None] = mapped_column(String(64))
 
     country: Mapped[Country] = relationship(lazy="joined")
-
-
-class LessonArtifact(Base):
-    """A generated PDF. Stores the S3 object key, never a public URL."""
-
-    __tablename__ = "lesson_artifacts"
-    __table_args__ = (UniqueConstraint("lesson_id", "artifact_type"),)
-
-    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    lesson_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("lessons.id"))
-    artifact_type: Mapped[str] = mapped_column(String(20))
-    bucket: Mapped[str] = mapped_column(String(100))
-    object_key: Mapped[str] = mapped_column(String(300))
-    filename: Mapped[str] = mapped_column(String(100))
-    content_type: Mapped[str] = mapped_column(String(100))
-    size_bytes: Mapped[int] = mapped_column(BigInteger)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

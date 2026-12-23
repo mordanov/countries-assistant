@@ -49,21 +49,13 @@ def history_page(lessons: list[Lesson], page: int, has_next: bool) -> Markup:
     return Markup(rows + ([pager] if pager else []))
 
 
-def lesson_actions(
-    lesson_id: uuid.UUID, *, has_documents: bool, can_complete: bool, can_process: bool
-) -> Markup | None:
+def lesson_actions(lesson_id: uuid.UUID, *, can_complete: bool, can_process: bool) -> Markup | None:
     rows = []
     if can_process:
         rows.append([Button("Process files", callback_data=f"proc:{lesson_id}")])
-    if has_documents:
-        rows.append([Button("Download PDFs", callback_data=f"dl:{lesson_id}")])
     if can_complete:
         rows.append([Button("Complete lesson", callback_data=f"done:{lesson_id}")])
     return Markup(rows) if rows else None
-
-
-def download_links(urls: dict[str, str]) -> Markup:
-    return Markup([[Button(label, url=url)] for label, url in urls.items()])
 
 
 def retry(lesson_id: uuid.UUID) -> Markup:

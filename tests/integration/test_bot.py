@@ -1,4 +1,4 @@
-"""Bot handlers run against real PostgreSQL, moto S3 and a mocked archive. No Telegram needed."""
+"""Bot handlers run against real PostgreSQL, a mocked archive. No Telegram needed."""
 
 from collections.abc import AsyncIterator
 from types import SimpleNamespace
@@ -18,7 +18,6 @@ from app.bot.handlers import commands, documents
 from app.config import get_settings
 from app.models import Lesson
 from app.services import lesson_service
-from app.services.storage_service import Storage
 
 pytestmark = pytest.mark.integration
 
@@ -74,13 +73,12 @@ def _archive(status: int) -> httpx.AsyncClient:
 
 
 @pytest.fixture
-async def deps(session: AsyncSession, storage: Storage) -> AsyncIterator[Deps]:
+async def deps(session: AsyncSession) -> AsyncIterator[Deps]:
     engine = session.bind
     assert isinstance(engine, AsyncEngine)
     d = Deps(
         async_sessionmaker(engine, expire_on_commit=False),
         get_settings(),
-        storage,
         archive_client=_archive(200),
     )
     yield d
@@ -155,7 +153,9 @@ async def test_countries_page_and_choosing_a_country(deps: Deps) -> None:
     assert "CONTENT_PENDING" in chat.texts[-1]
 
 
-async def test_uploads_in_either_order_produce_ready_lesson_with_links(deps: Deps) -> None:
+async def test_uploads_in_either_order_produce_ready_lesson_stored_in_the_archive(
+    deps: Deps,
+) -> None:
     await commands.new(_update(Chat()), _ctx(deps, "spain"))
     chat = Chat()
     await _send(deps, chat, "speech.md", SPEECH, "u1")
@@ -165,9 +165,8 @@ async def test_uploads_in_either_order_produce_ready_lesson_with_links(deps: Dep
     assert chat.texts[1] == texts.PROCESSING
     assert "READY" in chat.texts[2]
     assert "Испания" in chat.texts[2]
-    links = _buttons(chat.last_markup)
-    assert len(links) == 2
-    assert all(b.url and "X-Amz-Signature" in b.url for b in links)
+    assert "archive" in chat.texts[2]
+    assert chat.last_markup is None
     assert (await _current(deps)).status == "READY"
 
 
@@ -223,7 +222,7 @@ async def test_failed_processing_can_be_retried_from_the_button(deps: Deps) -> N
     assert "READY" in chat.texts[-1]
 
 
-async def test_history_open_download_and_complete(deps: Deps) -> None:
+async def test_history_open_and_complete(deps: Deps) -> None:
     await commands.new(_update(Chat()), _ctx(deps, "spain"))
     chat = Chat()
     await _send(deps, chat, "speech.md", SPEECH, "u1")
@@ -232,14 +231,10 @@ async def test_history_open_download_and_complete(deps: Deps) -> None:
 
     await commands.complete(_update(chat, data=f"done:{lesson.id}"), _ctx(deps))
     assert "COMPLETED" in chat.texts[-1]
-    assert "Download PDFs" in [b.text for b in _buttons(chat.last_markup)]
+    assert "archive" in chat.texts[-1]
 
     hist = _update(chat)
     await commands.history(hist, _ctx(deps))
     open_button = _buttons(chat.last_markup)[0]
     assert open_button.callback_data == f"lesson:{lesson.id}"
     assert "Испания" in open_button.text
-
-    await commands.download(_update(chat, data=f"dl:{lesson.id}"), _ctx(deps))
-    assert chat.texts[-1] == texts.LINKS_VALID
-    assert len(_buttons(chat.last_markup)) == 2

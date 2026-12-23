@@ -128,15 +128,6 @@ async def open_lesson(update: Update, context: Context) -> None:
 
 
 @guarded
-async def download(update: Update, context: Context) -> None:
-    deps = get_deps(context)
-    async with deps.sessionmaker() as session:
-        lesson = await lesson_service.get_lesson(session, uuid.UUID(_arg(update, 1)))
-        markup = await views.download_markup(session, deps.storage, lesson)
-    await reply(update, texts.LINKS_VALID, markup)
-
-
-@guarded
 async def complete(update: Update, context: Context) -> None:
     async with get_deps(context).sessionmaker() as session:
         lesson = await lesson_service.complete_lesson(session, uuid.UUID(_arg(update, 1)))
@@ -155,18 +146,17 @@ async def process_and_report(update: Update, context: Context, lesson_id: uuid.U
     async with deps.sessionmaker() as session:
         try:
             lesson = await processing_service.process_lesson(
-                session, deps.settings, deps.storage, lesson_id, archive_client=deps.archive_client
+                session, deps.settings, lesson_id, archive_client=deps.archive_client
             )
         except AppError as exc:
             if exc.code in ("FILES_MISSING", "LESSON_NOT_ACCEPTING_FILES", "NOT_FOUND"):
                 raise
             await reply(update, texts.error_text(exc.code), keyboards.retry(lesson_id))
             return
-        markup = await views.download_markup(session, deps.storage, lesson)
     await reply(
         update,
-        f"<b>{texts.country_name(lesson)}</b>\nStatus: <b>{lesson.status}</b>\n{texts.LINKS_VALID}",
-        markup,
+        f"<b>{texts.country_name(lesson)}</b>\nStatus: <b>{lesson.status}</b>\n"
+        f"{texts.archive_line(lesson)}",
     )
 
 

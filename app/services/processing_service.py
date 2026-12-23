@@ -1,8 +1,9 @@
 """Turn the two stored Markdown files into a READY lesson.
 
-Order: render both PDFs (no side effects), store the bundle in the archive, upload both PDFs.
-The lesson is READY only after every step succeeded. Any failure marks it FAILED; sending the
-files again (or calling process_lesson again) retries. Every step is safe to repeat.
+Order: render both PDFs (no side effects), then store the Markdown files and the PDFs in the
+archive as one bundle. The lesson is READY only after the archive accepted the bundle. Any
+failure marks it FAILED; sending the files again (or calling process_lesson again) retries.
+Every step is safe to repeat.
 """
 
 import uuid
@@ -14,9 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import Settings
 from app.errors import AppError
 from app.logging import get_logger
-from app.models import ArtifactType, Lesson, LessonArtifact, LessonStatus, LessonUpload
-from app.services import archive_service, lesson_service, pdf_service, storage_service
-from app.services.storage_service import Storage
+from app.models import Lesson, LessonStatus, LessonUpload
+from app.services import archive_service, lesson_service, pdf_service
 from app.services.upload_service import (
     LESSON_NOT_ACCEPTING_FILES,
     PRESENTATION_MD,
@@ -26,6 +26,10 @@ from app.services.upload_service import (
 
 log = get_logger(__name__)
 
+MARKDOWN_TYPE = "text/markdown"
+PDF_TYPE = "application/pdf"
+PRESENTATION_PDF = "presentation.pdf"
+SPEECH_PDF = "speech.pdf"
 FILES_MISSING = "FILES_MISSING"
 PROCESSING_FAILED = "PROCESSING_FAILED"
 
@@ -33,7 +37,6 @@ PROCESSING_FAILED = "PROCESSING_FAILED"
 async def process_lesson(
     session: AsyncSession,
     settings: Settings,
-    storage: Storage,
     lesson_id: uuid.UUID,
     *,
     archive_client: httpx.AsyncClient | None = None,
@@ -44,13 +47,15 @@ async def process_lesson(
         presentation, speech = await pdf_service.render_pdfs(
             files[PRESENTATION_MD], files[SPEECH_MD]
         )
+        bundle = {
+            **{name: (text.encode(), MARKDOWN_TYPE) for name, text in files.items()},
+            PRESENTATION_PDF: (presentation, PDF_TYPE),
+            SPEECH_PDF: (speech, PDF_TYPE),
+        }
         folder_id = await archive_service.upload_bundle(
-            settings, lesson_id, files, client=archive_client, backoff=archive_backoff
+            settings, lesson_id, bundle, client=archive_client, backoff=archive_backoff
         )
-        pdfs = {ArtifactType.PRESENTATION: presentation, ArtifactType.SPEECH: speech}
-        for kind, data in pdfs.items():
-            await storage.upload_pdf(storage_service.object_key(lesson_id, kind), data)
-        return await _finish(session, storage, lesson_id, folder_id, pdfs)
+        return await _finish(session, lesson_id, folder_id)
     except AppError as exc:
         await _fail(session, lesson_id, exc.code)
         raise
@@ -84,27 +89,8 @@ async def _start(session: AsyncSession, lesson_id: uuid.UUID) -> dict[str, str]:
     return files
 
 
-async def _finish(
-    session: AsyncSession,
-    storage: Storage,
-    lesson_id: uuid.UUID,
-    folder_id: str | None,
-    pdfs: dict[ArtifactType, bytes],
-) -> Lesson:
+async def _finish(session: AsyncSession, lesson_id: uuid.UUID, folder_id: str | None) -> Lesson:
     lesson = await lesson_service.get_lesson(session, lesson_id)
-    await session.execute(delete(LessonArtifact).where(LessonArtifact.lesson_id == lesson_id))
-    for kind, data in pdfs.items():
-        session.add(
-            LessonArtifact(
-                lesson_id=lesson_id,
-                artifact_type=kind,
-                bucket=storage.bucket,
-                object_key=storage_service.object_key(lesson_id, kind),
-                filename=storage_service.pdf_filename(kind),
-                content_type=storage_service.PDF_CONTENT_TYPE,
-                size_bytes=len(data),
-            )
-        )
     lesson.archive_folder_id = folder_id
     await session.execute(delete(LessonUpload).where(LessonUpload.lesson_id == lesson_id))
     await lesson_service.change_status(session, lesson, LessonStatus.READY)

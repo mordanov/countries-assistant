@@ -1,13 +1,11 @@
 import httpx
 import pytest
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.errors import AppError
-from app.models import Lesson, LessonArtifact, LessonStatus
+from app.models import Lesson, LessonStatus
 from app.services import processing_service, upload_service
-from app.services.storage_service import Storage
 
 pytestmark = pytest.mark.integration
 
@@ -15,10 +13,12 @@ PRESENTATION = "# Испания\n\n---\n# Еда".encode()
 SPEECH = "# Рассказ\n\nЖила-была страна.".encode()
 
 
-def _archive(*statuses: int) -> httpx.AsyncClient:
+def _archive(*statuses: int, sent: list[httpx.Request] | None = None) -> httpx.AsyncClient:
     answers = list(statuses)
 
     def handler(request: httpx.Request) -> httpx.Response:
+        if sent is not None:
+            sent.append(request)
         status = answers.pop(0) if len(answers) > 1 else answers[0]
         return httpx.Response(status, json={"folder_id": "f1"} if status < 400 else {})
 
@@ -34,12 +34,10 @@ async def _send_both(session: AsyncSession, lesson: Lesson) -> None:
     )
 
 
-async def _process(
-    session: AsyncSession, storage: Storage, lesson: Lesson, archive: httpx.AsyncClient
-) -> Lesson:
+async def _process(session: AsyncSession, lesson: Lesson, archive: httpx.AsyncClient) -> Lesson:
     async with archive:
         return await processing_service.process_lesson(
-            session, get_settings(), storage, lesson.id, archive_client=archive, archive_backoff=0
+            session, get_settings(), lesson.id, archive_client=archive, archive_backoff=0
         )
 
 
@@ -77,74 +75,54 @@ async def test_bad_files_are_rejected_and_not_stored(session: AsyncSession, less
     assert await upload_service.stored_filenames(session, lesson.id) == set()
 
 
-async def test_full_processing_makes_the_lesson_ready(
-    session: AsyncSession, storage: Storage, lesson: Lesson
+async def test_full_processing_stores_markdown_and_pdfs_in_the_archive(
+    session: AsyncSession, lesson: Lesson
 ) -> None:
     await _send_both(session, lesson)
-    result = await _process(session, storage, lesson, _archive(200))
+    sent: list[httpx.Request] = []
+    result = await _process(session, lesson, _archive(200, sent=sent))
 
     assert result.status == LessonStatus.READY
     assert result.archive_folder_id == "f1"
-    artifacts = (await session.scalars(select(LessonArtifact))).all()
-    assert {a.artifact_type for a in artifacts} == {"PRESENTATION", "SPEECH"}
-    for artifact in artifacts:
-        assert artifact.object_key == f"lessons/{lesson.id}/{artifact.filename}"
-        body = storage._client.get_object(Bucket=artifact.bucket, Key=artifact.object_key)["Body"]
-        data = body.read()
-        assert data.startswith(b"%PDF")
-        assert artifact.size_bytes == len(data)
+    assert len(sent) == 1
+    body = sent[0].content
+    for name in ("presentation.md", "speech.md", "presentation.pdf", "speech.pdf"):
+        assert f'filename="{name}"'.encode() in body
+    assert body.count(b"%PDF") >= 2
     assert await upload_service.stored_filenames(session, lesson.id) == set()  # temporary copy gone
 
 
 async def test_archive_failure_keeps_the_files_and_a_retry_succeeds(
-    session: AsyncSession, storage: Storage, lesson: Lesson
+    session: AsyncSession, lesson: Lesson
 ) -> None:
     await _send_both(session, lesson)
     with pytest.raises(AppError) as err:
-        await _process(session, storage, lesson, _archive(500))
+        await _process(session, lesson, _archive(500))
     assert err.value.code == "ARCHIVE_UNAVAILABLE"
 
     await session.refresh(lesson)
     assert lesson.status == LessonStatus.FAILED
-    assert (await session.scalars(select(LessonArtifact))).all() == []
     assert await upload_service.stored_filenames(session, lesson.id) == {
         "presentation.md",
         "speech.md",
     }
 
-    result = await _process(session, storage, lesson, _archive(200))  # recovery: same stored files
+    result = await _process(session, lesson, _archive(200))  # recovery: same stored files
     assert result.status == LessonStatus.READY
 
 
-async def test_storage_failure_never_marks_ready(
-    session: AsyncSession, storage: Storage, lesson: Lesson
-) -> None:
-    await _send_both(session, lesson)
-    broken = Storage(storage._client, "no-such-bucket")
-    with pytest.raises(AppError) as err:
-        await _process(session, broken, lesson, _archive(200))
-    assert err.value.code == "STORAGE_FAILED"
-    await session.refresh(lesson)
-    assert lesson.status == LessonStatus.FAILED
-    assert (await session.scalars(select(LessonArtifact))).all() == []
-
-
-async def test_processing_needs_both_files(
-    session: AsyncSession, storage: Storage, lesson: Lesson
-) -> None:
+async def test_processing_needs_both_files(session: AsyncSession, lesson: Lesson) -> None:
     await upload_service.receive_markdown(session, lesson, filename="speech.md", data=SPEECH)
     with pytest.raises(AppError) as err:
-        await _process(session, storage, lesson, _archive(200))
+        await _process(session, lesson, _archive(200))
     assert err.value.code == "FILES_MISSING"
     await session.refresh(lesson)
     assert lesson.status == LessonStatus.CONTENT_PENDING
 
 
-async def test_ready_lesson_refuses_new_files(
-    session: AsyncSession, storage: Storage, lesson: Lesson
-) -> None:
+async def test_ready_lesson_refuses_new_files(session: AsyncSession, lesson: Lesson) -> None:
     await _send_both(session, lesson)
-    await _process(session, storage, lesson, _archive(200))
+    await _process(session, lesson, _archive(200))
     with pytest.raises(AppError) as err:
         await upload_service.receive_markdown(session, lesson, filename="speech.md", data=SPEECH)
     assert err.value.code == "LESSON_NOT_ACCEPTING_FILES"

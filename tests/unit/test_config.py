@@ -33,9 +33,3 @@ def test_archive_key_is_required_unless_archive_is_disabled(
         Settings(_env_file=None)
     monkeypatch.setenv("ARCHIVE_ENABLED", "false")
     assert Settings(_env_file=None).archive_bundle_api_key is None
-
-
-def test_s3_settings_are_required(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("S3_BUCKET")
-    with pytest.raises(ValidationError):
-        Settings(_env_file=None)

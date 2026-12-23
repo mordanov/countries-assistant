@@ -63,7 +63,6 @@ def build_application(deps: Deps, token: str, allowed_user_id: int) -> Applicati
         (r"^cp:\d+$", commands.countries_page),
         (r"^hp:\d+$", commands.history_page),
         (r"^lesson:", commands.open_lesson),
-        (r"^dl:", commands.download),
         (r"^done:", commands.complete),
         (r"^proc:", commands.process),
     ):

@@ -13,7 +13,6 @@ dependencies = [
     "httpx>=0.28",
     "markdown-it-py>=3",
     "weasyprint>=66",
-    "boto3>=1.35",
     "python-telegram-bot>=21,<22",
 ]
 
@@ -27,7 +26,6 @@ dev = [
     "mypy>=1.13",
     "pre-commit>=4.0",
     "pip-audit>=2.7",
-    "moto[s3]>=5",
     "pypdf>=5",
 ]
 
@@ -53,7 +51,7 @@ explicit_package_bases = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["boto3", "botocore.*", "weasyprint", "weasyprint.*", "moto", "moto.*"]
+module = ["weasyprint", "weasyprint.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

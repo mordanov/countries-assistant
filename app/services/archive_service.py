@@ -1,5 +1,6 @@
-"""Client of the existing Archive Bundle API. The archive replaces the whole bundle, so both
-files are always sent together. Server errors are retried; auth and validation errors are not."""
+"""Client of the existing Archive Bundle API. The archive replaces the whole bundle, so all
+files (two Markdown and two PDF) are always sent together. Server errors are retried; auth and
+validation errors are not."""
 
 import asyncio
 import uuid
@@ -26,7 +27,7 @@ _FATAL = {
 async def upload_bundle(
     settings: Settings,
     lesson_id: uuid.UUID,
-    files: dict[str, str],
+    files: dict[str, tuple[bytes, str]],
     *,
     client: httpx.AsyncClient | None = None,
     backoff: float = BACKOFF_SECONDS,
@@ -39,7 +40,7 @@ async def upload_bundle(
         raise AppError("ARCHIVE_AUTH_FAILED", 502)
     url = f"{settings.archive_bundle_api_url.rstrip('/')}/api/v1/uploads/bundle/{lesson_id}"
     headers = {"X-API-Key": settings.archive_bundle_api_key.get_secret_value()}
-    multipart = [("files", (name, text.encode(), "text/markdown")) for name, text in files.items()]
+    multipart = [("files", (name, data, ctype)) for name, (data, ctype) in files.items()]
 
     own = client is None
     http = client or httpx.AsyncClient(timeout=30)

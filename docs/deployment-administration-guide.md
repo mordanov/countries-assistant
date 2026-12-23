@@ -16,7 +16,7 @@ countries-assistant runs as three long-running services and one one-shot service
 - `migrate`: a one-shot service that applies the database migrations.
 - `db`: PostgreSQL (standalone mode only).
 
-The bot calls the existing `archive-backend` service to store the Markdown files and uploads the PDF files to a private bucket of Hetzner Object Storage. The image is built by the CI/CD pipeline and stored in GitHub Container Registry. The image tag is `sha-<full commit id>`.
+The bot calls the existing `archive-backend` service to store the Markdown files and the PDF files in one bundle. The image is built by the CI/CD pipeline and stored in GitHub Container Registry. The image tag is `sha-<full commit id>`.
 
 Two deployment modes exist:
 
@@ -38,7 +38,6 @@ Files for the shared server are in `deploy/web-folders/`.
 | Python in the image | 3.12 | Yes, inside the image only |
 | PostgreSQL | 18 | Only when the project has a database |
 | `archive-backend` | existing service with the Archive Bundle API | Yes, unless `ARCHIVE_ENABLED=false` |
-| Hetzner Object Storage | S3-compatible private bucket | Yes |
 | Telegram Bot API | outbound HTTPS | Yes, for the bot |
 | Reverse proxy | shared `nginx` service | Only to publish the REST API |
 
@@ -75,8 +74,6 @@ For the shared server, follow `deploy/web-folders/README.md` instead.
 | `ARCHIVE_BUNDLE_API_URL` | Default `http://archive-backend:8000`. |
 | `ARCHIVE_BUNDLE_API_KEY` | Secret for the archive. Required when `ARCHIVE_ENABLED=true`. |
 | `ARCHIVE_NETWORK` | Name of the Docker network of `archive-backend` (Compose only). |
-| `S3_ENDPOINT_URL`, `S3_REGION`, `S3_BUCKET` | Hetzner Object Storage endpoint, region and private bucket. |
-| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | Secrets for the bucket. |
 
 The application stops at startup with a clear message when a required value is missing.
 
@@ -226,7 +223,7 @@ Assumption: the project has no central monitoring system. Add one when the numbe
 
 ## Backup and restore
 
-The data is in two places: the database (lessons, document keys, files that wait for processing) and the Object Storage bucket (the PDF files). Back up the database as below. Keep the bucket versioned or copy it with an S3 tool. The Markdown sources are in the archive, which has its own backup.
+The application keeps lessons and the files that wait for processing in the database. Back up the database as below. The Markdown files and the PDF files are in the archive, which has its own backup.
 
 Prerequisites:
 
@@ -290,7 +287,6 @@ The deployment script does this automatically when the new version fails its hea
 | The bot does not answer | The user ID is not allowed, or two pollers use one token. | Check `TELEGRAM_ALLOWED_USER_ID`. Stop the other poller. |
 | `ARCHIVE_UNAVAILABLE` in the log | The bot cannot reach `archive-backend`. | Check `ARCHIVE_NETWORK` and the archive service. |
 | `ARCHIVE_AUTH_FAILED` | The archive key is invalid or disabled. | Set a valid `ARCHIVE_BUNDLE_API_KEY`. |
-| `STORAGE_FAILED` | The bucket, the endpoint or the keys are wrong. | Check the `S3_*` values and the bucket name. |
 | `PDF_RENDER_FAILED` | The Markdown has no text or no slide. | Send corrected files. |
 | A migration failed | The schema does not match. | Read the migration logs. Restore a backup if needed. |
 

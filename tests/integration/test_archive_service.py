@@ -9,7 +9,11 @@ from app.services.archive_service import upload_bundle
 
 pytestmark = pytest.mark.integration
 
-FILES = {"presentation.md": "# Слайд", "speech.md": "Рассказ"}
+FILES = {
+    "presentation.md": ("# Слайд".encode(), "text/markdown"),
+    "speech.md": ("Рассказ".encode(), "text/markdown"),
+    "speech.pdf": (b"%PDF-1.7", "application/pdf"),
+}
 LESSON = uuid.UUID("12345678-1234-5678-1234-567812345678")
 
 
@@ -34,7 +38,7 @@ async def _upload(server: Server) -> str | None:
         return await upload_bundle(get_settings(), LESSON, FILES, client=client, backoff=0)
 
 
-async def test_sends_both_files_in_one_put_with_the_key() -> None:
+async def test_sends_all_files_in_one_put_with_the_key() -> None:
     server = Server(200)
     assert await _upload(server) == "folder-1"
     (request,) = server.requests
@@ -42,10 +46,11 @@ async def test_sends_both_files_in_one_put_with_the_key() -> None:
     assert str(request.url) == f"http://archive-backend:8000/api/v1/uploads/bundle/{LESSON}"
     assert request.headers["X-API-Key"] == "test-archive-key"
     body = request.content
-    assert body.count(b'name="files"') == 2
+    assert body.count(b'name="files"') == 3
     assert b'filename="presentation.md"' in body
     assert b'filename="speech.md"' in body
     assert body.count(b"Content-Type: text/markdown") == 2
+    assert body.count(b"Content-Type: application/pdf") == 1
 
 
 async def test_server_errors_are_retried_with_the_same_request() -> None:

@@ -2,7 +2,7 @@
 
 World Countries Assistant Bot
 
-A personal assistant for a parent who teaches two children (5 and 9) about the countries of the world. It creates a lesson for a country, receives `presentation.md` and `speech.md` through Telegram, stores them with the existing Archive Bundle API, creates two PDF documents, uploads them to Hetzner Object Storage and sends download links. It has a REST API and a Telegram bot, and no web frontend. It does not create content and does not talk to ChatGPT.
+A personal assistant for a parent who teaches two children (5 and 9) about the countries of the world. It creates a lesson for a country, receives `presentation.md` and `speech.md` through Telegram, creates two PDF documents, and stores the Markdown files and the PDF files in the family archive with the existing Archive Bundle API. It has a REST API and a Telegram bot, and no web frontend. It does not create content and does not talk to ChatGPT.
 
 Stack: Python 3.12, FastAPI, python-telegram-bot, PostgreSQL, SQLAlchemy 2, Alembic, WeasyPrint, boto3.
 

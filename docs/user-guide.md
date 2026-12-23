@@ -9,7 +9,7 @@ Prerequisites:
 
 ## Overview
 
-countries-assistant helps a parent prepare lessons about countries for two children, aged 5 and 9. The application chooses a country and creates a lesson. The parent asks a separate ChatGPT Project for two Markdown files and sends them to the Telegram bot. The application stores the files and creates two PDF documents: a presentation and a speaking script. The application does not create content and does not talk to ChatGPT.
+countries-assistant helps a parent prepare lessons about countries for two children, aged 5 and 9. The application chooses a country and creates a lesson. The parent asks a separate ChatGPT Project for two Markdown files and sends them to the Telegram bot. The application creates two PDF documents, a presentation and a speaking script, and stores all four files in the family archive. The application does not create content and does not talk to ChatGPT.
 
 The Telegram bot and the REST API are the only interfaces. The application has no web frontend.
 
@@ -19,7 +19,7 @@ The Telegram bot and the REST API are the only interfaces. The application has n
 - Keep one active lesson at a time, with its lesson ID and status.
 - Receive `presentation.md` and `speech.md` in Telegram, in either order.
 - Create `presentation.pdf` (one slide per page) and `speech.pdf`.
-- Send download links that stay valid for 15 minutes.
+- Store the Markdown files and the PDF files in the family archive, in one folder per lesson.
 - Show the history of lessons and open the documents of an earlier lesson.
 
 ## Getting started
@@ -55,8 +55,8 @@ Prerequisites:
 2. Copy the country name and the lesson ID from the reply.
 3. Ask the ChatGPT Project for the materials of that country. You need two Markdown files named `presentation.md` and `speech.md`.
 4. Send both files to the bot as document attachments. The order does not matter.
-5. Wait for the confirmation. The bot shows the lesson status `READY` and two download buttons.
-6. Tap a button to download a PDF. Tap **Complete lesson** when you finish the lesson.
+5. Wait for the confirmation. The bot shows the lesson status `READY` and the archive folder. The folder name is the lesson ID.
+6. Open the folder in the family archive to get the PDF files. Tap **Complete lesson** when you finish the lesson.
 
 Rules for the files:
 
@@ -83,7 +83,6 @@ WARNING: Completing a lesson removes its country from the choice of `/new`. You 
 | `/history` | List the lessons, newest first. Tap one to open it. |
 | `/countries` | List the countries without a completed lesson. Tap one to create its lesson. |
 | Process files | Create the documents again from the stored files. |
-| Download PDFs | Send fresh download links. |
 | Complete lesson | Finish a lesson in the status `READY`. |
 
 ### Lesson statuses
@@ -92,7 +91,7 @@ WARNING: Completing a lesson removes its country from the choice of `/new`. You 
 |---|---|
 | `CONTENT_PENDING` | The lesson waits for the Markdown files. |
 | `PROCESSING` | The files arrived and the application creates the documents. |
-| `READY` | Both PDF documents exist. |
+| `READY` | Both PDF documents are in the archive. |
 | `COMPLETED` | You finished the lesson. |
 | `FAILED` | Processing failed. The stored files are kept. |
 
@@ -109,8 +108,6 @@ The API serves the weekly planner and other tools. The interactive reference is 
 | `GET /lessons/current` | Show the current lesson. |
 | `GET /lessons/{id}` | Show one lesson. |
 | `POST /lessons/{id}/complete` | Complete a lesson in the status `READY`. |
-| `GET /lessons/{id}/artifacts` | List the documents of a lesson. |
-| `GET /lessons/{id}/artifacts/{PRESENTATION or SPEECH}/download` | Return `{"url", "expires_in"}` with a presigned link. |
 
 The application returns errors as `{"error": "CODE"}`. Main codes:
 
@@ -119,7 +116,7 @@ The application returns errors as `{"error": "CODE"}`. Main codes:
 | `UNAUTHORIZED` | 401 | The `X-API-Key` header is missing or wrong. |
 | `ACTIVE_LESSON_EXISTS` | 409 | A lesson is already active. |
 | `INVALID_STATUS_TRANSITION` | 409 | The lesson status does not allow this action. |
-| `NOT_FOUND`, `COUNTRY_NOT_FOUND`, `NO_ACTIVE_LESSON`, `ARTIFACT_NOT_FOUND` | 404 | The item does not exist. |
+| `NOT_FOUND`, `COUNTRY_NOT_FOUND`, `NO_ACTIVE_LESSON` | 404 | The item does not exist. |
 
 `POST /lessons/next` returns `200` with `{"lesson": null, "reason": "NO_ELIGIBLE_COUNTRY"}` when every country has a completed lesson. It creates nothing then.
 
@@ -143,15 +140,14 @@ The user has no settings. The administrator sets the allowed user and the keys. 
 | There is no active lesson | No lesson waits for files. | Send `/new`. |
 | The Markdown cannot be turned into a PDF | The file has no slide or no text. | Fix the file and send it again. |
 | The archive did not answer | The archive service is down. | Tap **Try again** later. |
-| Uploading the PDF files failed | The storage is down. | Tap **Try again** later. |
 
 ## FAQ
 
 **Can I send the files in separate messages?**
 Yes. The bot keeps the first file until the second file arrives, also after a restart.
 
-**Do the links last?**
-No. A link works for 15 minutes. Tap **Download PDFs** for a new link.
+**Where are the PDF files?**
+In the family archive. Open the folder with the lesson ID as its name.
 
 **Who do I contact for help?**
 Contact the administrator.

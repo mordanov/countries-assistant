@@ -10,7 +10,6 @@ from app.bot.deps import Deps
 from app.config import get_settings
 from app.db import get_sessionmaker
 from app.logging import configure_logging, get_logger
-from app.services.storage_service import get_storage
 
 
 def main() -> None:
@@ -23,7 +22,7 @@ def main() -> None:
 
     if settings.telegram_bot_token is None or settings.telegram_allowed_user_id is None:
         sys.exit("TELEGRAM_BOT_TOKEN and TELEGRAM_ALLOWED_USER_ID must be set to run the bot")
-    deps = Deps(get_sessionmaker(), settings, get_storage())
+    deps = Deps(get_sessionmaker(), settings)
     app = build_application(
         deps, settings.telegram_bot_token.get_secret_value(), settings.telegram_allowed_user_id
     )

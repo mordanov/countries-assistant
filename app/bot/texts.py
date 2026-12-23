@@ -22,7 +22,6 @@ NEW_MENU = "Create a lesson for the next available country, or pick one."
 ONLY_MD = "Only Markdown files (.md) are accepted. Send presentation.md and speech.md."
 DOWNLOAD_FAILED = "Telegram did not let me download that file. Please send it again."
 PROCESSING = "Both files received. Creating the PDF documents..."
-LINKS_VALID = "Download links (valid for 15 minutes):"
 GENERIC_ERROR = "Something went wrong. The details are in the log. Please try again."
 
 _ERRORS = {
@@ -40,10 +39,8 @@ _ERRORS = {
     "ARCHIVE_BLOCKED": "The archive blocked this server for a while. Try again later.",
     "ARCHIVE_INVALID_FILES": "The archive rejected the files.",
     "ARCHIVE_INVALID_BUNDLE_ID": "The archive rejected the lesson identifier.",
-    "STORAGE_FAILED": "Uploading the PDF files failed. Press the button to try again.",
     "PDF_RENDER_FAILED": "The Markdown cannot be turned into a PDF. Fix the files and resend them.",
     "PROCESSING_FAILED": "Processing failed unexpectedly. Press the button to try again.",
-    "ARTIFACT_NOT_FOUND": "The documents are not available yet.",
     "NOT_FOUND": "Not found.",
     "COUNTRY_NOT_FOUND": NOT_FOUND_COUNTRY,
 }
@@ -58,7 +55,7 @@ def country_name(lesson: Lesson) -> str:
     return f"{html.escape(c.name_ru)} ({html.escape(c.name_en)})"
 
 
-def lesson_text(lesson: Lesson, stored: set[str], has_documents: bool) -> str:
+def lesson_text(lesson: Lesson, stored: set[str]) -> str:
     lines = [
         f"<b>{country_name(lesson)}</b>",
         f"Status: <b>{lesson.status}</b>",
@@ -75,11 +72,23 @@ def lesson_text(lesson: Lesson, stored: set[str], has_documents: bool) -> str:
         lines.append("The documents are being created.")
     elif lesson.status == "READY":
         lines.append("The documents are ready. Complete the lesson when you are done.")
-    if has_documents and lesson.status == "COMPLETED":
+    if lesson.status in ("READY", "COMPLETED"):
+        lines.append(archive_line(lesson))
+    if lesson.status == "COMPLETED":
         lines.append(
             "Completed " + (lesson.completed_at.strftime("%Y-%m-%d") if lesson.completed_at else "")
         )
     return "\n".join(lines)
+
+
+def archive_line(lesson: Lesson) -> str:
+    """Where the files are. The bundle folder is named after the lesson ID."""
+    if lesson.archive_folder_id is None:
+        return "The archive is disabled, so the files were not stored."
+    return (
+        f"PDF and Markdown files are in the archive, folder <code>{lesson.id}</code> "
+        f"(folder ID {html.escape(lesson.archive_folder_id)})."
+    )
 
 
 def received(filename: str, missing: tuple[str, ...]) -> str:

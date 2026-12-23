@@ -47,11 +47,9 @@ The application has two processes that share the code and the database: `api` an
 | `country_service` | List, search and filter the countries. |
 | `lesson_service` | Create lessons, choose the next country, and change status through one transition table. |
 | `upload_service` | Validate the Markdown files and keep them in PostgreSQL until both files exist. |
-| `processing_service` | Render both PDF files, store the bundle in the archive, upload the PDF files, and only then set `READY`. Any failure sets `FAILED` and keeps the files. |
+| `processing_service` | Render both PDF files, store the two Markdown files and the two PDF files in the archive as one bundle, and only then set `READY`. Any failure sets `FAILED` and keeps the files. |
 | `pdf_service` | Markdown to PDF with markdown-it-py and WeasyPrint. No browser. |
 | `archive_service` | Archive Bundle API client. It retries server errors and fails fast on key and validation errors. |
-| `storage_service` | Upload to S3 and create presigned links. The database stores object keys only. |
-| `artifact_service` | List documents and create download links. |
 
 Limits of the PDF rendering: raw HTML is ignored; only `https` and `data:` images from public hosts load, with no redirects; a slide that is taller than its page continues on the next page; there is no size limit on a downloaded image except the timeout.
 
@@ -114,7 +112,7 @@ Use Conventional Commits: `<type>(<scope>): <summary>`. Types: `feat`, `fix`, `d
 
 - Run `uv run pytest -m unit` for fast checks and `uv run pytest` for all tests.
 - Unit tests use no network and no real services. Bot tests use mocked updates.
-- Archive tests use `httpx.MockTransport`. S3 tests use `moto`. Bot tests call the handlers with fake updates.
+- Archive tests use `httpx.MockTransport`. Bot tests call the handlers with fake updates.
 - Database tests use real PostgreSQL. Set `TEST_DATABASE_URL` to a database whose name ends with `_test`.
 - CI reports coverage but has no gate. Test business rules, permission boundaries and migrations first.
 - Do not use SQLite in place of PostgreSQL.

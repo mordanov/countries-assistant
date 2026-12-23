@@ -54,11 +54,6 @@ jobs:
       SECRET_KEY: ci-only-key-0123456789abcdef0123456789
       PLANNER_API_KEY: ci-planner-key
       ARCHIVE_BUNDLE_API_KEY: ci-archive-key
-      S3_ENDPOINT_URL: https://s3.ci.invalid
-      S3_REGION: us-east-1
-      S3_BUCKET: ci-bucket
-      S3_ACCESS_KEY_ID: ci-access
-      S3_SECRET_ACCESS_KEY: ci-secret
     steps:
       - uses: actions/checkout@v7
       - name: Install WeasyPrint libraries and a Cyrillic font
