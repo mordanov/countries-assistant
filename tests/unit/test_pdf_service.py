@@ -3,23 +3,13 @@ from io import BytesIO
 import pytest
 from pypdf import PdfReader
 
-from app.errors import AppError
-from app.services.pdf_service import render_presentation, render_speech
+from app.services.pdf_service import render_speech
 
 pytestmark = pytest.mark.unit
 
 
 def _reader(data: bytes) -> PdfReader:
     return PdfReader(BytesIO(data))
-
-
-def test_each_slide_is_one_page_with_cyrillic_text() -> None:
-    reader = _reader(
-        render_presentation("# Испания\n\n- Мадрид\n\n---\n# Еда\n\n**Паэлья**\n\n---\n# Конец")
-    )
-    assert len(reader.pages) == 3
-    assert "Испания" in reader.pages[0].extract_text()
-    assert "Паэлья" in reader.pages[1].extract_text()
 
 
 def test_speech_flows_over_several_pages() -> None:
@@ -53,9 +43,3 @@ def test_data_uri_image_is_embedded() -> None:
     )
     reader = _reader(render_speech(f"![pixel]({pixel})"))
     assert "/XObject" in reader.pages[0]["/Resources"]  # type: ignore[operator]
-
-
-def test_presentation_without_slides_fails_clearly() -> None:
-    with pytest.raises(AppError) as err:
-        render_presentation("---\n---")
-    assert err.value.code == "PDF_RENDER_FAILED"

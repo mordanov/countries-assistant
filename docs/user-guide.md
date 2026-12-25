@@ -62,7 +62,10 @@ Rules for the files:
 
 - Use UTF-8 text. Each file is at most 1 MB and is not empty.
 - In `presentation.md`, a line with only `---` starts a new slide. Each slide becomes one PDF page.
-- Images need an `https` address on a public server, or a `data:` address. Other images are left out.
+- Images need an `https` address on a public server, or a `data:` address. Use JPEG, PNG or WebP. Each image is at most 10 MB.
+- If an image cannot be loaded, the slide is made without it and the archive folder gets a file `missing-images.txt` with the addresses and the reasons.
+- A slide is a 16:9 page with large photographs. Keep the text short. The first `# Title` of a slide is the slide title. The alternative text of an image (`![text](address)`) is its caption.
+- The layout is chosen from the slide. To force it, put `<!-- layout: NAME -->` in the slide. The names are `hero`, `map`, `image-text`, `gallery`, `food` and `closing`. Without it, the first slide with an image is `hero`, the last is `closing`, a title with "карта" is `map`, a title with "еда" is `food`, several images make a `gallery` and one image makes `image-text`.
 - The application ignores raw HTML in the files.
 
 WARNING: Completing a lesson removes its country from the choice of `/new`. You cannot reopen a completed lesson.

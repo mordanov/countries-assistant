@@ -30,6 +30,7 @@ MARKDOWN_TYPE = "text/markdown"
 PDF_TYPE = "application/pdf"
 PRESENTATION_PDF = "presentation.pdf"
 SPEECH_PDF = "speech.pdf"
+IMAGE_REPORT = "missing-images.txt"
 FILES_MISSING = "FILES_MISSING"
 PROCESSING_FAILED = "PROCESSING_FAILED"
 
@@ -44,7 +45,7 @@ async def process_lesson(
 ) -> Lesson:
     files = await _start(session, lesson_id)
     try:
-        presentation, speech = await pdf_service.render_pdfs(
+        presentation, speech, problems = await pdf_service.render_pdfs(
             files[PRESENTATION_MD], files[SPEECH_MD]
         )
         bundle = {
@@ -52,6 +53,9 @@ async def process_lesson(
             PRESENTATION_PDF: (presentation, PDF_TYPE),
             SPEECH_PDF: (speech, PDF_TYPE),
         }
+        if problems:  # the user finds the list next to the files in the archive
+            report = "\n".join(f"{p.url}\t{p.reason}" for p in problems) + "\n"
+            bundle[IMAGE_REPORT] = (report.encode(), "text/plain")
         folder_id = await archive_service.upload_bundle(
             settings, lesson_id, bundle, client=archive_client, backoff=archive_backoff
         )
